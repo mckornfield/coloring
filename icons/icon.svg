@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="110" fill="#139A82"/>
+  <rect x="70" y="110" width="290" height="300" rx="26" fill="#FFFFFF"/>
+  <defs><clipPath id="half"><rect x="70" y="110" width="145" height="300"/></clipPath></defs>
+  <path id="star" d="M215 150l32 66 72 10-52 50 12 72-64-34-64 34 12-72-52-50 72-10z" fill="#FFFFFF"/>
+  <path d="M215 150l32 66 72 10-52 50 12 72-64-34-64 34 12-72-52-50 72-10z" fill="#FF3B30" clip-path="url(#half)"/>
+  <path d="M215 150l32 66 72 10-52 50 12 72-64-34-64 34 12-72-52-50 72-10z" fill="none" stroke="#1D1B3A" stroke-width="12" stroke-linejoin="round"/>
+  <g transform="translate(-30 40) rotate(38 400 300)">
+    <path d="M372 150h56v230H372z" fill="#FFD23F" stroke="#1D1B3A" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M372 150l28-62 28 62z" fill="#FF3B30" stroke="#1D1B3A" stroke-width="10" stroke-linejoin="round"/>
+    <rect x="372" y="215" width="56" height="14" fill="#FFFFFF" opacity=".7"/>
+    <rect x="372" y="290" width="56" height="14" fill="#FFFFFF" opacity=".7"/>
+  </g>
+</svg>
