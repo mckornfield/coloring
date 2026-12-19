@@ -37,14 +37,17 @@
   <div class="topbar">
     <button class="tool" id="homeBtn" aria-label="All pictures">🏠</button>
     <div class="spacer"></div>
+    <button class="tool fit hidden" id="fitBtn" aria-label="Zoom back out">1×</button>
     <button class="tool" id="undoBtn" aria-label="Undo" disabled>↩️</button>
     <button class="tool" id="clearBtn" aria-label="Start over">🧽</button>
     <button class="tool" id="saveBtn" aria-label="Save or share the picture">📤</button>
   </div>
   <div class="stage" id="stage">
     <div class="paper" id="paper">
-      <canvas id="colorCv"></canvas>
-      <canvas id="lineCv"></canvas>
+      <div class="zoom" id="zoom">
+        <canvas id="colorCv"></canvas>
+        <canvas id="lineCv"></canvas>
+      </div>
     </div>
   </div>
   <div class="tools">

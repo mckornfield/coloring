@@ -1,4 +1,5 @@
 import {toGray, segment, lineLevels, regionAt, setFill, resolveFills} from './segment.js';
+import {clampView, zoomAt} from './zoom.js';
 
 const $ = id => document.getElementById(id);
 const SCREENS = ['gallery', 'import', 'editor'];
@@ -334,8 +335,10 @@ function fit() {
   const ar = ed.w / ed.h;
   let w = bw, h = w / ar;
   if (h > bh) { h = bh; w = h * ar; }
+  const pw = el.clientWidth;
   el.style.width = Math.max(0, Math.floor(w)) + 'px';
   el.style.height = Math.max(0, Math.floor(h)) + 'px';
+  if (pw && el.clientWidth !== pw) { const k = el.clientWidth / pw; setView({s: view.s, tx: view.tx * k, ty: view.ty * k}); }
 }
 if (window.ResizeObserver) new ResizeObserver(fit).observe($('stage'));
 window.addEventListener('resize', fit);
@@ -434,10 +437,64 @@ async function openPicture(rec) {
     const img = cv.getContext('2d').createImageData(w, h);
     current = rec; rec.fills = rec.fills || [];
     ed = {rec, w, h, seg, start, idx, cctx: cv.getContext('2d'), img, d32: new Uint32Array(img.data.buffer), lineCv, undo: [], dirty: false, saveT: 0};
-    paintAll(); updateUndo(); syncRoute(); show('editor'); fit();
+    resetView(); paintAll(); updateUndo(); syncRoute(); show('editor'); fit();
     requestAnimationFrame(fit);
   } catch (e) { if (g === edGen) { console.warn(e); current = null; showGallery(); } }
 }
+
+/* zoom & pan: two-finger pinch, trackpad pinch (ctrl+wheel / Safari gestures), scroll to pan */
+let view = {s: 1, tx: 0, ty: 0};
+const paperSize = () => [$('paper').clientWidth, $('paper').clientHeight];
+function setView(v) {
+  const [W, H] = paperSize();
+  view = clampView(v, W, H);
+  $('zoom').style.transform = view.s === 1 ? '' : `translate(${view.tx}px,${view.ty}px) scale(${view.s})`;
+  $('fitBtn').classList.toggle('hidden', view.s === 1);
+}
+function resetView() { pinch = null; pts.clear(); setView({s: 1, tx: 0, ty: 0}); }
+function paperPt(x, y) { const r = $('paper').getBoundingClientRect(); return [x - r.left, y - r.top]; }
+const pts = new Map(); // active pointers on the paper: id -> {x, y}
+let pinch = null;      // {view, mid: [x, y], dist} at the start of a two-pointer gesture
+function startPinch() {
+  const [a, b] = [...pts.values()];
+  pinch = {view, mid: paperPt((a.x + b.x) / 2, (a.y + b.y) / 2), dist: Math.hypot(a.x - b.x, a.y - b.y) || 1};
+}
+$('paper').addEventListener('pointerdown', e => {
+  pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (pts.size === 2) startPinch();
+});
+$('paper').addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (!pinch || pts.size < 2) return;
+  const [a, b] = [...pts.values()];
+  const [mx, my] = paperPt((a.x + b.x) / 2, (a.y + b.y) / 2);
+  const s = pinch.view.s * Math.hypot(a.x - b.x, a.y - b.y) / pinch.dist;
+  // keep the picture point that was under the starting midpoint under the current midpoint
+  const cx = (pinch.mid[0] - pinch.view.tx) / pinch.view.s, cy = (pinch.mid[1] - pinch.view.ty) / pinch.view.s;
+  setView({s, tx: mx - cx * s, ty: my - cy * s});
+});
+function dropPointer(e) {
+  pts.delete(e.pointerId);
+  if (pts.size === 2) startPinch(); else if (pts.size < 2) pinch = null;
+}
+$('paper').addEventListener('pointerup', dropPointer);
+$('paper').addEventListener('pointercancel', dropPointer);
+$('paper').addEventListener('wheel', e => {
+  if (!ed) return;
+  const [px, py] = paperPt(e.clientX, e.clientY);
+  if (e.ctrlKey) { e.preventDefault(); setView(zoomAt(view, view.s * Math.exp(-e.deltaY * 0.01), px, py, ...paperSize())); }
+  else if (view.s > 1) { e.preventDefault(); setView({s: view.s, tx: view.tx - e.deltaX, ty: view.ty - e.deltaY}); }
+}, {passive: false});
+let gesture0 = null; // Safari on Mac: trackpad pinch arrives as gesture events (iPad touch pinch is handled by pointers)
+$('paper').addEventListener('gesturestart', e => { if (!pts.size) gesture0 = view; });
+$('paper').addEventListener('gesturechange', e => {
+  if (!gesture0 || pts.size) return;
+  const [px, py] = paperPt(e.clientX, e.clientY);
+  setView(zoomAt(view, gesture0.s * e.scale, px, py, ...paperSize()));
+});
+$('paper').addEventListener('gestureend', () => { gesture0 = null; });
+$('fitBtn').onclick = () => setView({s: 1, tx: 0, ty: 0});
 
 /* tap to fill: pointerup within 10 CSS px of pointerdown */
 let down = null;
@@ -447,7 +504,7 @@ $('paper').addEventListener('pointerup', e => {
   const d = down; down = null;
   if (!d || d.id !== e.pointerId || !ed) return;
   if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) return;
-  const r = $('paper').getBoundingClientRect();
+  const r = $('colorCv').getBoundingClientRect(); // includes the zoom transform
   const x = (e.clientX - r.left) / r.width * ed.w, y = (e.clientY - r.top) / r.height * ed.h;
   const {rec, seg, w} = ed;
   const id = regionAt(seg.labels, w, ed.h, x, y);
