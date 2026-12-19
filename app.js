@@ -75,10 +75,12 @@ function syncRoute() {
   if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
 }
 async function applyRoute() {
-  await leaveEditor();
+  const g = ++edGen;
+  await leaveEditor(false);
   const r = parseRoute();
   if (!r) return showGallery();
   const rec = (await dbAll()).find(x => x.id === r.id);
+  if (g !== edGen) return;
   if (!rec) return showGallery();
   openPicture(rec);
 }
@@ -317,14 +319,14 @@ function paintAll() {
   ed.cctx.putImageData(ed.img, 0, 0);
 }
 
-function compose(scale = 1) {
-  const {w, h} = ed;
+function compose(scale = 1, e = ed) {
+  const {w, h} = e;
   const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * scale)); c.height = Math.max(1, Math.round(h * scale));
   const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
   x.drawImage($('colorCv'), 0, 0, c.width, c.height);
   x.globalCompositeOperation = 'multiply';
-  x.drawImage(ed.lineCv, 0, 0, c.width, c.height);
+  x.drawImage(e.lineCv, 0, 0, c.width, c.height);
   return c;
 }
 
@@ -339,17 +341,19 @@ async function saveEd(e) {
   if (!e.dirty) return;
   e.dirty = false;
   try {
-    if (ed === e) { // thumb comes from the live canvases
+    if ($('colorCv').width === e.w) { // thumb comes from the canvases, which are still live here
       const k = Math.min(1, 320 / Math.max(e.w, e.h));
-      e.rec.thumb = compose(k).toDataURL('image/jpeg', 0.8);
+      e.rec.thumb = compose(k, e).toDataURL('image/jpeg', 0.8);
     }
     await dbPut(e.rec);
   } catch (err) { console.warn('save failed', err); e.dirty = true; }
 }
-async function leaveEditor() {
-  edGen++;
+async function leaveEditor(bump = true) {
+  if (bump) edGen++;
   const e = ed; ed = null;
-  if (e) await saveEd(e);
+  if (!e) return;
+  await saveEd(e); // composes the thumb synchronously, before releasing anything
+  if (!ed) for (const id of ['colorCv', 'lineCv']) { $(id).width = 0; $(id).height = 0; } // free backing stores
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && ed) saveEd(ed); });
 window.addEventListener('pagehide', () => { if (ed) saveEd(ed); });
@@ -361,8 +365,9 @@ function setFills(fills) { // undoable change of the whole fills array
 }
 
 async function openPicture(rec) {
-  await leaveEditor();
-  const g = edGen; // leaveEditor bumped it; any later open/leave invalidates this one
+  const g = ++edGen; // taken synchronously; any later open/leave invalidates this one
+  await leaveEditor(false);
+  if (g !== edGen) return;
   try {
     const {canvas, w, h} = await loadSource(rec.source);
     if (g !== edGen) return;
@@ -392,7 +397,7 @@ async function openPicture(rec) {
 
 /* tap to fill: pointerup within 10 CSS px of pointerdown */
 let down = null;
-$('paper').addEventListener('pointerdown', e => { down = {id: e.pointerId, x: e.clientX, y: e.clientY}; });
+$('paper').addEventListener('pointerdown', e => { down = e.isPrimary && !down ? {id: e.pointerId, x: e.clientX, y: e.clientY} : null; });
 $('paper').addEventListener('pointercancel', () => { down = null; });
 $('paper').addEventListener('pointerup', e => {
   const d = down; down = null;
@@ -401,9 +406,12 @@ $('paper').addEventListener('pointerup', e => {
   const r = $('paper').getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width * ed.w, y = (e.clientY - r.top) / r.height * ed.h;
   const {rec, seg, w} = ed;
+  const id = regionAt(seg.labels, w, ed.h, x, y);
+  if (!id) return;
+  const cur = resolveFills(rec.fills, seg.labels, w, ed.h).get(id);
+  if ((cur || '#FFFFFF').toUpperCase() === color.toUpperCase()) return; // same color: nothing changes
   const next = setFill(rec.fills, seg.labels, w, x, y, color);
   if (next === rec.fills) return;
-  const id = regionAt(seg.labels, w, ed.h, x, y);
   ed.undo.push(rec.fills); if (ed.undo.length > 100) ed.undo.shift();
   rec.fills = next;
   paintRegion(id, packColor(color)); ed.cctx.putImageData(ed.img, 0, 0);
@@ -421,9 +429,10 @@ $('clearBtn').onclick = async () => {
 };
 $('saveBtn').onclick = async () => {
   if (!ed) return;
-  const c = compose();
-  const blob = await new Promise(res => c.toBlob(res, 'image/png'));
-  if (!blob) return;
+  // build the file synchronously so the click's user activation survives until share()
+  const bin = atob(compose().toDataURL('image/png').split(',')[1]), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const blob = new Blob([u8], {type: 'image/png'});
   const file = new File([blob], 'coloring.png', {type: 'image/png'});
   try {
     if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file]}); return; }
