@@ -89,12 +89,15 @@ test('specks are ignored', () => {
 
 test('tiny regions absorbed', () => {
   const w = 60, h = 60;
-  const g = draw(w, h, [[10, 10, 40, 40], [28, 28, 3, 3, 255]]);
-  const { labels } = segment(g, w, h);
-  for (let y = 28; y < 31; y++) for (let x = 28; x < 31; x++) assert.equal(labels[y * w + x], 0);
+  // 5x5 hole: one free pixel survives dilation, grows back to 25 px (< 30), must be absorbed.
+  const g = draw(w, h, [[10, 10, 40, 40], [28, 28, 5, 5, 255]]);
+  const { labels, count } = segment(g, w, h);
+  for (let y = 28; y < 33; y++) for (let x = 28; x < 33; x++) assert.equal(labels[y * w + x], 0);
+  assert.equal(count, 1); // only the outside; the hole is not a region
 });
 
 test('paint covers anti-aliased edge', () => {
+  // Relies on Otsu tie -> midpoint: threshold lands above 100, so the gray-100 pixel is line.
   const w = 60, h = 60;
   const g = draw(w, h, outline(10, 10, 40, 40));
   g[30 * w + 12] = 100; // AA pixel just inside the left line

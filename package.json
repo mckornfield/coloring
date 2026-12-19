@@ -1,1 +1,8 @@
-{"name":"coloring","private":true,"type":"module","scripts":{"test":"node --test"}}
+{
+  "name": "coloring",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
