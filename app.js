@@ -86,6 +86,7 @@ window.addEventListener('popstate', applyRoute);
 
 /* ---------- gallery ---------- */
 async function showGallery() {
+  impGen++; clearTimeout(impTimer); imp = null;
   current = null; syncRoute();
   const recs = (await dbAll()).sort((a, b) => b.updated - a.updated);
   const grid = $('grid'); grid.textContent = '';
@@ -113,7 +114,8 @@ $('homeBtn').onclick = showGallery;
 const MAX_SIDE = 1600;
 const FAIL_MSG = "That site won't share its picture. Right-click (or long-press) the picture, choose Copy Image, then tap Paste.";
 let imp = null; // {canvas, w, h, gray, seg, gap}
-let impTimer = 0, impBusy = 0;
+let impTimer = 0, impGen = 0;
+const impLive = g => g === impGen && !$('import').classList.contains('hidden');
 
 async function decode(blob) {
   try { return await createImageBitmap(blob); } catch (e) { /* fall back to <img> (SVG, HEIC on Safari) */ }
@@ -133,7 +135,19 @@ async function loadSource(blobOrImage) {
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
   const c = canvas.getContext('2d');
   c.fillStyle = '#fff'; c.fillRect(0, 0, w, h);
-  c.drawImage(img, 0, 0, w, h);
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  if (k >= 0.5) c.drawImage(img, 0, 0, w, h);
+  else { // halve repeatedly so thin lines don't alias
+    let src = img, cw = sw, ch = sh;
+    while (cw / 2 > w) {
+      const nw = Math.ceil(cw / 2), nh = Math.ceil(ch / 2);
+      const t = document.createElement('canvas'); t.width = nw; t.height = nh;
+      const tc = t.getContext('2d'); tc.fillStyle = '#fff'; tc.fillRect(0, 0, nw, nh);
+      tc.imageSmoothingQuality = 'high'; tc.drawImage(src, 0, 0, nw, nh);
+      src = t; cw = nw; ch = nh;
+    }
+    c.drawImage(src, 0, 0, w, h);
+  }
   if (img.close) img.close();
   return {canvas, w, h};
 }
@@ -162,6 +176,8 @@ function buildImport() {
         <button class="tool on" id="impStart" aria-label="Start coloring">✓</button>
       </div>
     </div>`;
+  lbl($('pasteBtn'), 'Paste a picture'); lbl($('fileLbl'), 'Choose a file'); lbl($('urlIn'), 'Picture link');
+  lbl($('urlGo'), 'Go'); lbl($('gap'), 'Close gaps'); lbl($('impCancel'), 'Cancel'); lbl($('impStart'), 'Start coloring');
   $('pasteBtn').onclick = pasteFromClipboard;
   $('fileIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importBlob(f); };
   $('urlForm').onsubmit = e => { e.preventDefault(); importUrl($('urlIn').value.trim()); };
@@ -169,9 +185,9 @@ function buildImport() {
   $('impCancel').onclick = () => resetImport();
   $('impStart').onclick = startColoring;
 }
-function openImport() { buildImport(); imp = null; show('import'); }
+function openImport() { impGen++; clearTimeout(impTimer); imp = null; buildImport(); show('import'); }
 function impMsg(t) { $('impMsg').textContent = t || ''; }
-function resetImport() { imp = null; $('impPrev').classList.add('hidden'); $('impPick').classList.remove('hidden'); impMsg(''); }
+function resetImport() { impGen++; clearTimeout(impTimer); imp = null; $('impPrev').classList.add('hidden'); $('impPick').classList.remove('hidden'); impMsg(''); }
 
 async function pasteFromClipboard() {
   impMsg('');
@@ -192,25 +208,27 @@ document.addEventListener('paste', e => {
 });
 async function importUrl(url) {
   if (!url) return;
-  impMsg('');
+  const g = ++impGen; impMsg('');
   try {
     const r = await fetch(url, {mode: 'cors'});
     if (!r.ok) throw new Error('http ' + r.status);
     const blob = await r.blob();
     if (!blob.type.startsWith('image/')) throw new Error('not an image');
-    await importBlob(blob, true);
-  } catch (e) { impMsg(FAIL_MSG); }
+    if (!impLive(g)) return;
+    await importBlob(blob, true, g);
+  } catch (e) { if (impLive(g)) impMsg(FAIL_MSG); }
 }
-async function importBlob(blob, fromUrl) {
-  impMsg('');
+async function importBlob(blob, fromUrl, gen) {
+  const g = gen || ++impGen; impMsg('');
   try {
     const {canvas, w, h} = await loadSource(blob);
+    if (!impLive(g)) return;
     const gray = toGray(canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, w, h).data, w, h);
     imp = {canvas, w, h, gray, seg: null};
     $('impPick').classList.add('hidden'); $('impPrev').classList.remove('hidden');
     $('gap').value = 2;
     runPreview();
-  } catch (e) { impMsg(fromUrl ? FAIL_MSG : "That file isn't a picture we can open."); }
+  } catch (e) { if (impLive(g)) impMsg(fromUrl ? FAIL_MSG : "That file isn't a picture we can open."); }
 }
 
 function runPreview() {
@@ -220,7 +238,7 @@ function runPreview() {
   const cv = $('impCanvas'); cv.width = w; cv.height = h;
   const ctx = cv.getContext('2d'), out = ctx.createImageData(w, h), d = out.data;
   const n = seg.count, pal = new Uint32Array(n + 1);
-  for (let i = 1; i <= n; i++) { // golden-angle hue, pale (HSL 70% / 85%)
+  for (let i = 1; i <= n; i++) { // golden-angle hue, pale (HSL 70% / 85%); packed ABGR (little-endian Uint32)
     const hh = (i * 137.508) % 360, f = k => { const q = (k + hh / 30) % 12; return 0.85 - 0.105 * Math.max(-1, Math.min(q - 3, 9 - q, 1)); };
     pal[i] = (255 << 24) | (Math.round(f(8) * 255) << 16) | (Math.round(f(4) * 255) << 8) | Math.round(f(0) * 255);
   }
