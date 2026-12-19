@@ -1,4 +1,4 @@
-import {toGray, segment, regionAt, setFill, resolveFills} from './segment.js';
+import {toGray, segment, lineLevels, regionAt, setFill, resolveFills} from './segment.js';
 
 const $ = id => document.getElementById(id);
 const SCREENS = ['gallery', 'import', 'editor'];
@@ -6,45 +6,60 @@ const SCREENS = ['gallery', 'import', 'editor'];
 let current = null; // the picture record being edited: {id, created, updated, source: Blob, gap, fills: [{x,y,color}], thumb: dataURL}
 
 /* ---------- storage (IndexedDB, with in-memory fallback) ---------- */
-let dbp = null; const mem = new Map();
+let dbp = null, dbConn = null; const mem = new Map();
+function dropDb() { dbp = null; dbConn = null; }
 function openDb() {
-  if (!dbp) dbp = new Promise((res, rej) => {
-    try {
-      const r = indexedDB.open('coloring', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('pictures', {keyPath: 'id'});
-      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-    } catch (e) { rej(e); }
-  });
+  if (!dbp) {
+    const p = dbp = new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open('coloring', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('pictures', {keyPath: 'id'});
+        r.onsuccess = () => {
+          const db = r.result; dbConn = db;
+          db.onclose = db.onversionchange = () => { if (dbConn === db) dropDb(); }; // iPadOS kills idle connections
+          res(db);
+        };
+        r.onerror = () => rej(r.error);
+        r.onblocked = () => rej(new Error('blocked'));
+      } catch (e) { rej(e); }
+    });
+    p.catch(() => { if (dbp === p) dropDb(); });
+  }
   return dbp;
 }
-async function dbAll() {
-  try {
-    const db = await openDb();
-    return await new Promise((res, rej) => {
-      const r = db.transaction('pictures').objectStore('pictures').getAll();
-      r.onsuccess = () => res(r.result || []); r.onerror = () => rej(r.error);
-    });
-  } catch (e) { return [...mem.values()]; }
+// One transaction; settles on complete, error OR abort (quota failures only fire abort).
+function tx(db, mode, fn, commit) {
+  return new Promise((res, rej) => {
+    let t, out;
+    try { t = db.transaction('pictures', mode); out = fn(t.objectStore('pictures')); }
+    catch (e) { rej(e); try { t && t.abort(); } catch (e2) {} return; }
+    t.oncomplete = () => res(out && out.result);
+    t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('aborted'));
+    if (commit && t.commit) try { t.commit(); } catch (e) {}
+  });
 }
-async function dbPut(rec) {
-  try {
-    const db = await openDb();
-    await new Promise((res, rej) => {
-      const t = db.transaction('pictures', 'readwrite'); t.objectStore('pictures').put(rec);
-      t.oncomplete = res; t.onerror = () => rej(t.error);
-    });
-    mem.delete(rec.id);
-  } catch (e) { console.warn('IndexedDB write failed; keeping in memory', e); mem.set(rec.id, rec); }
+async function withDb(mode, fn, commit) { // retry once on a fresh connection
+  try { return await tx(await openDb(), mode, fn, commit); }
+  catch (e) { dropDb(); return await tx(await openDb(), mode, fn, commit); }
+}
+async function dbAll() {
+  let rows = [];
+  try { rows = (await withDb('readonly', s => s.getAll())) || []; } catch (e) { console.warn('IndexedDB read failed', e); }
+  const byId = new Map(rows.map(r => [r.id, r]));
+  for (const [id, r] of mem) byId.set(id, r); // unsaved records win
+  return [...byId.values()];
+}
+// Resolves true if stored, false if kept only in memory. `fast` writes synchronously on the open
+// connection (for pagehide, where awaiting anything may be too late).
+function dbPut(rec, fast) {
+  const fail = e => { console.warn('IndexedDB write failed; keeping in memory', e); mem.set(rec.id, rec); return false; };
+  const ok = () => { mem.delete(rec.id); return true; };
+  if (fast && dbConn) return tx(dbConn, 'readwrite', s => s.put(rec), true).then(ok, e => { dropDb(); return fail(e); });
+  return withDb('readwrite', s => s.put(rec), fast).then(ok, fail);
 }
 async function dbDel(id) {
-  try {
-    const db = await openDb();
-    await new Promise((res, rej) => {
-      const t = db.transaction('pictures', 'readwrite'); t.objectStore('pictures').delete(id);
-      t.oncomplete = res; t.onerror = () => rej(t.error);
-    });
-  } catch (e) { console.warn('IndexedDB delete failed', e); }
   mem.delete(id);
+  try { await withDb('readwrite', s => s.delete(id)); } catch (e) { console.warn('IndexedDB delete failed', e); }
 }
 
 /* ---------- helpers ---------- */
@@ -129,8 +144,27 @@ async function decode(blob) {
   } finally { URL.revokeObjectURL(url); }
 }
 // Decode, scale to <=1600 longest side, flatten onto white.
+// SVGs may carry only a viewBox (Chromium rasterizes those at 300x150, Safari gives 0x0): pin an explicit
+// 1600px-longest-side size from width/height/viewBox before decoding.
+async function sizeSvg(blob) {
+  try {
+    const doc = new DOMParser().parseFromString(await blob.text(), 'image/svg+xml'), root = doc.documentElement;
+    if (!root || root.localName !== 'svg' || doc.querySelector('parsererror')) return blob;
+    const num = v => { const m = /^\s*([\d.]+)\s*(px)?\s*$/.exec(v || ''); return m ? +m[1] : 0; };
+    let vw = 0, vh = 0;
+    const vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) { vw = vb[2]; vh = vb[3]; }
+    else { vw = num(root.getAttribute('width')); vh = num(root.getAttribute('height')); }
+    if (!(vw > 0 && vh > 0)) { vw = 1600; vh = 1200; }
+    const k = MAX_SIDE / Math.max(vw, vh);
+    root.setAttribute('width', Math.round(vw * k)); root.setAttribute('height', Math.round(vh * k));
+    if (!root.hasAttribute('viewBox')) root.setAttribute('viewBox', `0 0 ${vw} ${vh}`);
+    return new Blob([new XMLSerializer().serializeToString(root)], {type: 'image/svg+xml'});
+  } catch (e) { return blob; }
+}
 async function loadSource(blobOrImage) {
-  const img = (blobOrImage instanceof Blob) ? await decode(blobOrImage) : blobOrImage;
+  const isBlob = blobOrImage instanceof Blob;
+  const img = isBlob ? await decode(blobOrImage.type === 'image/svg+xml' ? await sizeSvg(blobOrImage) : blobOrImage) : blobOrImage;
   const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
   if (!sw || !sh) throw new Error('empty image');
   const k = Math.min(1, MAX_SIDE / Math.max(sw, sh));
@@ -216,7 +250,7 @@ async function importUrl(url) {
     const r = await fetch(url, {mode: 'cors'});
     if (!r.ok) throw new Error('http ' + r.status);
     const blob = await r.blob();
-    if (!blob.type.startsWith('image/')) throw new Error('not an image');
+    if (/^text\/html|^application\/(xhtml|json)/.test(blob.type)) throw new Error('not an image'); // anything else: try to decode
     if (!impLive(g)) return;
     await importBlob(blob, true, g);
   } catch (e) { if (impLive(g)) impMsg(FAIL_MSG); }
@@ -334,19 +368,29 @@ function compose(scale = 1, e = ed) {
 function touch() {
   const e = ed; if (!e) return;
   e.dirty = true; e.rec.updated = Date.now();
-  clearTimeout(e.saveT); e.saveT = setTimeout(() => saveEd(e), 400);
+  clearTimeout(e.saveT); e.saveT = setTimeout(() => saveEd(e), 250);
 }
-async function saveEd(e) {
+async function saveEd(e, fast) {
   clearTimeout(e.saveT);
-  if (!e.dirty) return;
+  if (!e.dirty && !e.thumbStale) return;
   e.dirty = false;
   try {
+    if (fast) { // page may be going away: write now with the old thumb, refresh the thumb later if we survive
+      const p = dbPut(e.rec, true);
+      e.thumbStale = true; e.saveT = setTimeout(() => saveEd(e), 1000);
+      if (!await p) throw new Error('not stored');
+      return;
+    }
+    e.thumbStale = false;
     if ($('colorCv').width === e.w) { // thumb comes from the canvases, which are still live here
       const k = Math.min(1, 320 / Math.max(e.w, e.h));
       e.rec.thumb = compose(k, e).toDataURL('image/jpeg', 0.8);
     }
-    await dbPut(e.rec);
-  } catch (err) { console.warn('save failed', err); e.dirty = true; }
+    if (!await dbPut(e.rec)) throw new Error('not stored');
+  } catch (err) {
+    console.warn('save failed; will retry', err);
+    e.dirty = true; clearTimeout(e.saveT); e.saveT = setTimeout(() => saveEd(e), 3000);
+  }
 }
 async function leaveEditor(bump = true) {
   if (bump) edGen++;
@@ -355,8 +399,8 @@ async function leaveEditor(bump = true) {
   await saveEd(e); // composes the thumb synchronously, before releasing anything
   if (!ed) for (const id of ['colorCv', 'lineCv']) { $(id).width = 0; $(id).height = 0; } // free backing stores
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && ed) saveEd(ed); });
-window.addEventListener('pagehide', () => { if (ed) saveEd(ed); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && ed) saveEd(ed, true); });
+window.addEventListener('pagehide', () => { if (ed) saveEd(ed, true); });
 
 function updateUndo() { $('undoBtn').disabled = !ed || ed.undo.length === 0; }
 function setFills(fills) { // undoable change of the whole fills array
@@ -382,8 +426,8 @@ async function openPicture(rec) {
     // line layer: levels-adjusted original (near-white -> 255), multiplied over the colors
     const lineCv = document.createElement('canvas'); lineCv.width = w; lineCv.height = h;
     const lctx = lineCv.getContext('2d'), li = lctx.createImageData(w, h), l32 = new Uint32Array(li.data.buffer);
-    const lim = seg.threshold + 40;
-    for (let i = 0; i < w * h; i++) { const v = gray[i] >= lim ? 255 : gray[i]; l32[i] = 0xFF000000 | (v << 16) | (v << 8) | v; }
+    const lut = lineLevels(gray, seg.threshold);
+    for (let i = 0; i < w * h; i++) { const v = lut[gray[i]]; l32[i] = 0xFF000000 | (v << 16) | (v << 8) | v; }
     lctx.putImageData(li, 0, 0);
     const cv = $('colorCv'); cv.width = w; cv.height = h;
     const lv = $('lineCv'); lv.width = w; lv.height = h; lv.getContext('2d').drawImage(lineCv, 0, 0);

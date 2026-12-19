@@ -198,3 +198,28 @@ export function resolveFills(fills, labels, w, h) {
   }
   return map;
 }
+
+// 256-entry lookup for the multiply-over-fills line layer. Pixels at/above the paper level become
+// pure white so paper texture/tint never blotches the fills; darker grays ramp linearly so
+// anti-aliased line edges stay smooth. Clean white paper (>= 250) keeps the plain levels:
+// identity below threshold+40, white above.
+export function lineLevels(gray, threshold) {
+  const hist = new Float64Array(256);
+  for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
+  // paper = peak of the 5-bin-smoothed histogram on the light side of the threshold
+  let paper = 255, best = -1;
+  for (let v = Math.min(254, threshold + 1); v <= 255; v++) {
+    let s = 0;
+    for (let k = -2; k <= 2; k++) { const j = v + k; if (j >= 0 && j <= 255) s += hist[j]; }
+    if (s > best) { best = s; paper = v; }
+  }
+  const lut = new Uint8Array(256);
+  if (paper >= 250) {
+    const lim = threshold + 40;
+    for (let v = 0; v < 256; v++) lut[v] = v >= lim ? 255 : v;
+    return lut;
+  }
+  const hi = Math.max(threshold + 1, Math.round(paper * 0.92));
+  for (let v = 0; v < 256; v++) lut[v] = v <= threshold ? v : v >= hi ? 255 : Math.round(threshold + (v - threshold) * (255 - threshold) / (hi - threshold));
+  return lut;
+}

@@ -175,3 +175,19 @@ test('resolveFills skips seeds on lines', () => {
   const m = resolveFills([{ x: 19, y: 10, color: 'a' }], labels, 40, 20);
   assert.equal(m.size, 0);
 });
+
+import { lineLevels } from '../segment.js';
+test('lineLevels: white paper keeps plain levels', () => {
+  const g = draw(40, 40, [[0, 0, 5, 40]]);
+  const lut = lineLevels(g, 128);
+  assert.equal(lut[255], 255); assert.equal(lut[10], 10); assert.equal(lut[100], 100);
+  assert.equal(lut[167], 167); assert.equal(lut[168], 255);
+});
+test('lineLevels: gray textured paper becomes white, lines stay dark and monotonic', () => {
+  const g = draw(40, 40, [[0, 0, 5, 40, 40]]).map(v => v === 255 ? 175 : v);
+  for (let i = 0; i < g.length; i += 3) g[i] = g[i] === 175 ? 168 : g[i];
+  const lut = lineLevels(g, 110);
+  assert.equal(lut[175], 255); assert.equal(lut[168], 255);
+  assert.ok(lut[40] < 60);
+  for (let v = 1; v < 256; v++) assert.ok(lut[v] >= lut[v - 1]);
+});
