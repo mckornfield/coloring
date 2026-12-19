@@ -89,7 +89,7 @@ The `segment.js` functions are pure and run under `node --test` with small synth
 - Max working size 1600 px; default gap 2 px; slider 0–6.
 - Gap slider only on the import screen. Changing it later would renumber sections and lose coloring.
 - Crayons: flipbook's 10 plus white. No custom color picker.
-- No pinch-zoom in v1.
+- No pinch-zoom in v1; **pinch-to-zoom is a planned fast follow** (user wants it).
 - Save/share the finished picture as PNG.
 - Saved colors are stored as seed points, not region numbers, so they survive future tuning of the segmentation (raised by the design review).
 
