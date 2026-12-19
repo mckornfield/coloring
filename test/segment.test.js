@@ -1,0 +1,115 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { toGray, otsu, segment } from '../segment.js';
+
+// White gray buffer with filled rects [x, y, w, h, value=0].
+function draw(w, h, rects) {
+  const g = new Uint8Array(w * h).fill(255);
+  for (const [rx, ry, rw, rh, v = 0] of rects) {
+    for (let y = ry; y < ry + rh; y++) {
+      for (let x = rx; x < rx + rw; x++) g[y * w + x] = v;
+    }
+  }
+  return g;
+}
+// Outline of a box, thickness t.
+function outline(x, y, w, h, t = 2) {
+  return [[x, y, w, t], [x, y + h - t, w, t], [x, y, t, h], [x + w - t, y, t, h]];
+}
+
+test('toGray flattens transparency to white', () => {
+  const g = toGray(new Uint8ClampedArray([0, 0, 0, 0, 0, 0, 0, 255]), 2, 1);
+  assert.equal(g[0], 255);
+  assert.equal(g[1], 0);
+});
+
+test('otsu on bimodal image', () => {
+  const g = draw(50, 50, [[0, 0, 25, 50]]);
+  const t = otsu(g);
+  assert.ok(t > 40 && t < 220, `threshold ${t}`);
+});
+
+test('otsu returns 128 for single-valued histogram', () => {
+  assert.equal(otsu(new Uint8Array(100).fill(255)), 128);
+});
+
+test('blank image is one region', () => {
+  const r = segment(new Uint8Array(2500).fill(255), 50, 50);
+  assert.equal(r.count, 1);
+  assert.ok(r.labels.every((l) => l === 1));
+});
+
+test('two boxes sharing a wall', () => {
+  const w = 60, h = 40;
+  const g = draw(w, h, [...outline(10, 8, 40, 24), [29, 8, 2, 24]]);
+  const { labels, count } = segment(g, w, h);
+  const left = labels[20 * w + 18];
+  const right = labels[20 * w + 42];
+  const outside = labels[2 * w + 2];
+  assert.ok(left > 0 && right > 0 && outside > 0);
+  assert.notEqual(left, right);
+  assert.notEqual(left, outside);
+  assert.notEqual(right, outside);
+  assert.equal(count, 3);
+});
+
+test('1px gap leaks at gap=0, closed at gap=1', () => {
+  const w = 60, h = 60;
+  const g = draw(w, h, outline(10, 10, 40, 40));
+  g[10 * w + 30] = 255;
+  g[11 * w + 30] = 255; // 1px opening through the 2px top line
+  const inside = 30 * w + 30, outside = 2 * w + 2;
+  const a = segment(g, w, h, { gap: 0 });
+  assert.equal(a.labels[inside], a.labels[outside]);
+  const b = segment(g, w, h, { gap: 1 });
+  assert.notEqual(b.labels[inside], b.labels[outside]);
+  assert.ok(b.labels[inside] > 0 && b.labels[outside] > 0);
+});
+
+test('fill grows back to the line', () => {
+  const w = 60, h = 60;
+  const g = draw(w, h, outline(10, 10, 40, 40));
+  const { labels } = segment(g, w, h, { gap: 2 });
+  const inner = labels[30 * w + 30];
+  assert.ok(inner > 0);
+  assert.equal(labels[30 * w + 12], inner); // just inside the left line
+  assert.equal(labels[12 * w + 30], inner); // just inside the top line
+  assert.equal(labels[30 * w + 47], inner); // just inside the right line
+  assert.equal(labels[30 * w + 10], 0);     // line itself
+});
+
+test('specks are ignored', () => {
+  const w = 60, h = 60;
+  const g = draw(w, h, outline(10, 10, 40, 40));
+  g[30 * w + 30] = 0;
+  const { labels } = segment(g, w, h);
+  assert.ok(labels[30 * w + 31] > 0);
+  assert.equal(labels[30 * w + 30], labels[30 * w + 31]);
+});
+
+test('tiny regions absorbed', () => {
+  const w = 60, h = 60;
+  const g = draw(w, h, [[10, 10, 40, 40], [28, 28, 3, 3, 255]]);
+  const { labels } = segment(g, w, h);
+  for (let y = 28; y < 31; y++) for (let x = 28; x < 31; x++) assert.equal(labels[y * w + x], 0);
+});
+
+test('paint covers anti-aliased edge', () => {
+  const w = 60, h = 60;
+  const g = draw(w, h, outline(10, 10, 40, 40));
+  g[30 * w + 12] = 100; // AA pixel just inside the left line
+  const { labels, paint, threshold } = segment(g, w, h);
+  assert.ok(threshold > 100, `threshold ${threshold}`);
+  const inner = labels[30 * w + 30];
+  assert.equal(labels[30 * w + 12], 0);
+  assert.equal(paint[30 * w + 12], inner);
+});
+
+test('ids are contiguous 1..count', () => {
+  const w = 60, h = 40;
+  const g = draw(w, h, [...outline(10, 8, 40, 24), [29, 8, 2, 24]]);
+  const { labels, paint, count } = segment(g, w, h);
+  const seen = new Set(labels);
+  for (let i = 1; i <= count; i++) assert.ok(seen.has(i));
+  assert.equal(Math.max(...paint), count);
+});
