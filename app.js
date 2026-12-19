@@ -310,8 +310,8 @@ async function startColoring() {
 }
 
 /* ---------- editor ---------- */
-const COLORS = ['#1D1B3A','#FF3B30','#FF8A00','#FFD400','#2EC84A','#1E88FF','#8A4DFF','#FF5FB8','#8B5A2B','#7FD9FF','#FFFFFF'];
-const NAMES  = ['Black','Red','Orange','Yellow','Green','Blue','Purple','Pink','Brown','Sky blue','White'];
+const COLORS = ['#1D1B3A','#FF3B30','#FF8A00','#FFD400','#2EC84A','#1E88FF','#8A4DFF','#FF5FB8','#8B5A2B','#FFE3CC','#F5C9A0','#E0AC7E','#C68A5C','#9B6340','#5E3A24','#7FD9FF','#FFFFFF'];
+const NAMES  = ['Black','Red','Orange','Yellow','Green','Blue','Purple','Pink','Brown','Light peach','Peach','Tan','Caramel','Chestnut','Deep brown','Sky blue','White'];
 let color = COLORS[1];
 let ed = null; // {rec, w, h, seg, start, idx, cctx, img, d32, lineCv, undo: [fills], dirty, saveT}
 let edGen = 0;

@@ -87,6 +87,7 @@ button:focus-visible{outline:4px solid var(--sun);outline-offset:3px}
 .ask-btns{display:flex;gap:16px}
 .ask-btns button{width:92px;height:74px;border:none;border-radius:18px;font-size:40px;font-weight:800;color:#fff}
 #askNo{background:var(--no)} #askYes{background:var(--yes)}
+@media (max-width:520px){.crayons{gap:3px;padding:0 8px}.crayon{min-width:15px}}
 @media (orientation:landscape) and (max-height:500px){
   .topbar{gap:8px;padding:6px 10px 0}
   .tool{width:44px;height:44px;border-radius:12px;font-size:22px;box-shadow:0 3px 0 var(--shadow)}
