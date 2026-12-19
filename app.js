@@ -1,5 +1,4 @@
-import {toGray, segment} from './segment.js';
-// Task 5 will also need: regionAt, resolveSeed, setFill, resolveFills.
+import {toGray, segment, regionAt, setFill, resolveFills} from './segment.js';
 
 const $ = id => document.getElementById(id);
 const SCREENS = ['gallery', 'import', 'editor'];
@@ -76,6 +75,7 @@ function syncRoute() {
   if (location.hash !== h) history.replaceState(null, '', h || location.pathname + location.search);
 }
 async function applyRoute() {
+  await leaveEditor();
   const r = parseRoute();
   if (!r) return showGallery();
   const rec = (await dbAll()).find(x => x.id === r.id);
@@ -86,6 +86,7 @@ window.addEventListener('popstate', applyRoute);
 
 /* ---------- gallery ---------- */
 async function showGallery() {
+  await leaveEditor();
   impGen++; clearTimeout(impTimer); imp = null;
   current = null; syncRoute();
   const recs = (await dbAll()).sort((a, b) => b.updated - a.updated);
@@ -272,10 +273,165 @@ async function startColoring() {
   finally { const b = $('impStart'); if (b) b.disabled = false; }
 }
 
-/* ---------- editor (Task 5) ---------- */
-function openPicture(rec) { // stub until Task 5
-  current = rec; show('editor'); syncRoute();
+/* ---------- editor ---------- */
+const COLORS = ['#1D1B3A','#FF3B30','#FF8A00','#FFD400','#2EC84A','#1E88FF','#8A4DFF','#FF5FB8','#8B5A2B','#7FD9FF','#FFFFFF'];
+const NAMES  = ['Black','Red','Orange','Yellow','Green','Blue','Purple','Pink','Brown','Sky blue','White'];
+let color = COLORS[1];
+let ed = null; // {rec, w, h, seg, start, idx, cctx, img, d32, lineCv, undo: [fills], dirty, saveT}
+let edGen = 0;
+
+const crayonBtns = COLORS.map((c, i) => {
+  const b = document.createElement('button'); b.className = 'crayon';
+  b.style.setProperty('--c', c); b.dataset.c = c; lbl(b, NAMES[i]);
+  b.onclick = () => { color = c; syncTools(); };
+  $('crayons').insertBefore(b, $('lip')); return b;
+});
+function syncTools() { crayonBtns.forEach((b, i) => b.classList.toggle('on', COLORS[i] === color)); }
+syncTools();
+
+function fit() {
+  const box = $('stage'), el = $('paper');
+  if (!ed) return;
+  const cs = getComputedStyle(box);
+  const bw = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const bh = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const ar = ed.w / ed.h;
+  let w = bw, h = w / ar;
+  if (h > bh) { h = bh; w = h * ar; }
+  el.style.width = Math.max(0, Math.floor(w)) + 'px';
+  el.style.height = Math.max(0, Math.floor(h)) + 'px';
 }
+if (window.ResizeObserver) new ResizeObserver(fit).observe($('stage'));
+window.addEventListener('resize', fit);
+
+const packColor = hex => { const n = parseInt(hex.slice(1), 16); return (255 << 24) | ((n & 255) << 16) | (n & 0xFF00) | (n >> 16); };
+
+function paintRegion(id, packed) {
+  const {start, idx, d32} = ed;
+  for (let k = start[id], e = start[id + 1]; k < e; k++) d32[idx[k]] = packed;
+}
+function paintAll() {
+  const {d32, seg, w, h, rec} = ed;
+  d32.fill(0xFFFFFFFF);
+  for (const [id, c] of resolveFills(rec.fills, seg.labels, w, h)) paintRegion(id, packColor(c));
+  ed.cctx.putImageData(ed.img, 0, 0);
+}
+
+function compose(scale = 1) {
+  const {w, h} = ed;
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * scale)); c.height = Math.max(1, Math.round(h * scale));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.drawImage($('colorCv'), 0, 0, c.width, c.height);
+  x.globalCompositeOperation = 'multiply';
+  x.drawImage(ed.lineCv, 0, 0, c.width, c.height);
+  return c;
+}
+
+/* save: debounced like flipbook's touch()/flush(); thumb regenerated at save time */
+function touch() {
+  const e = ed; if (!e) return;
+  e.dirty = true; e.rec.updated = Date.now();
+  clearTimeout(e.saveT); e.saveT = setTimeout(() => saveEd(e), 400);
+}
+async function saveEd(e) {
+  clearTimeout(e.saveT);
+  if (!e.dirty) return;
+  e.dirty = false;
+  try {
+    if (ed === e) { // thumb comes from the live canvases
+      const k = Math.min(1, 320 / Math.max(e.w, e.h));
+      e.rec.thumb = compose(k).toDataURL('image/jpeg', 0.8);
+    }
+    await dbPut(e.rec);
+  } catch (err) { console.warn('save failed', err); e.dirty = true; }
+}
+async function leaveEditor() {
+  edGen++;
+  const e = ed; ed = null;
+  if (e) await saveEd(e);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && ed) saveEd(ed); });
+window.addEventListener('pagehide', () => { if (ed) saveEd(ed); });
+
+function updateUndo() { $('undoBtn').disabled = !ed || ed.undo.length === 0; }
+function setFills(fills) { // undoable change of the whole fills array
+  ed.undo.push(ed.rec.fills); if (ed.undo.length > 100) ed.undo.shift();
+  ed.rec.fills = fills; paintAll(); updateUndo(); touch();
+}
+
+async function openPicture(rec) {
+  await leaveEditor();
+  const g = edGen; // leaveEditor bumped it; any later open/leave invalidates this one
+  try {
+    const {canvas, w, h} = await loadSource(rec.source);
+    if (g !== edGen) return;
+    const gray = toGray(canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, w, h).data, w, h);
+    const seg = segment(gray, w, h, {gap: rec.gap});
+    // per-region pixel index: count-sort of `paint`
+    const n = seg.count, start = new Int32Array(n + 2), paint = seg.paint;
+    for (let i = 0; i < w * h; i++) if (paint[i]) start[paint[i] + 1]++;
+    for (let i = 1; i < n + 2; i++) start[i] += start[i - 1];
+    const idx = new Int32Array(start[n + 1]), cur = start.slice(0, n + 1);
+    for (let i = 0; i < w * h; i++) { const p = paint[i]; if (p) idx[cur[p]++] = i; }
+    // line layer: levels-adjusted original (near-white -> 255), multiplied over the colors
+    const lineCv = document.createElement('canvas'); lineCv.width = w; lineCv.height = h;
+    const lctx = lineCv.getContext('2d'), li = lctx.createImageData(w, h), l32 = new Uint32Array(li.data.buffer);
+    const lim = seg.threshold + 40;
+    for (let i = 0; i < w * h; i++) { const v = gray[i] >= lim ? 255 : gray[i]; l32[i] = 0xFF000000 | (v << 16) | (v << 8) | v; }
+    lctx.putImageData(li, 0, 0);
+    const cv = $('colorCv'); cv.width = w; cv.height = h;
+    const lv = $('lineCv'); lv.width = w; lv.height = h; lv.getContext('2d').drawImage(lineCv, 0, 0);
+    const img = cv.getContext('2d').createImageData(w, h);
+    current = rec; rec.fills = rec.fills || [];
+    ed = {rec, w, h, seg, start, idx, cctx: cv.getContext('2d'), img, d32: new Uint32Array(img.data.buffer), lineCv, undo: [], dirty: false, saveT: 0};
+    paintAll(); updateUndo(); syncRoute(); show('editor'); fit();
+    requestAnimationFrame(fit);
+  } catch (e) { if (g === edGen) { console.warn(e); current = null; showGallery(); } }
+}
+
+/* tap to fill: pointerup within 10 CSS px of pointerdown */
+let down = null;
+$('paper').addEventListener('pointerdown', e => { down = {id: e.pointerId, x: e.clientX, y: e.clientY}; });
+$('paper').addEventListener('pointercancel', () => { down = null; });
+$('paper').addEventListener('pointerup', e => {
+  const d = down; down = null;
+  if (!d || d.id !== e.pointerId || !ed) return;
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) return;
+  const r = $('paper').getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * ed.w, y = (e.clientY - r.top) / r.height * ed.h;
+  const {rec, seg, w} = ed;
+  const next = setFill(rec.fills, seg.labels, w, x, y, color);
+  if (next === rec.fills) return;
+  const id = regionAt(seg.labels, w, ed.h, x, y);
+  ed.undo.push(rec.fills); if (ed.undo.length > 100) ed.undo.shift();
+  rec.fills = next;
+  paintRegion(id, packColor(color)); ed.cctx.putImageData(ed.img, 0, 0);
+  updateUndo(); touch();
+});
+
+$('undoBtn').onclick = () => {
+  if (!ed || !ed.undo.length) return;
+  ed.rec.fills = ed.undo.pop(); paintAll(); updateUndo(); touch();
+};
+$('clearBtn').onclick = async () => {
+  if (!ed || !ed.rec.fills.length) return;
+  const e = ed;
+  if (await ask() && ed === e) setFills([]);
+};
+$('saveBtn').onclick = async () => {
+  if (!ed) return;
+  const c = compose();
+  const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+  if (!blob) return;
+  const file = new File([blob], 'coloring.png', {type: 'image/png'});
+  try {
+    if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file]}); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'coloring.png';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+};
 
 /* ---------- start ---------- */
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {}); } catch (e) {}

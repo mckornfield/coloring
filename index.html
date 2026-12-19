@@ -36,8 +36,20 @@
 <section id="editor" class="screen hidden">
   <div class="topbar">
     <button class="tool" id="homeBtn" aria-label="All pictures">🏠</button>
+    <div class="spacer"></div>
+    <button class="tool" id="undoBtn" aria-label="Undo" disabled>↩️</button>
+    <button class="tool" id="clearBtn" aria-label="Start over">🧽</button>
+    <button class="tool" id="saveBtn" aria-label="Save or share the picture">📤</button>
   </div>
-  <div class="body" id="editorBody"><!-- Task 5: editor --></div>
+  <div class="stage" id="stage">
+    <div class="paper" id="paper">
+      <canvas id="colorCv"></canvas>
+      <canvas id="lineCv"></canvas>
+    </div>
+  </div>
+  <div class="tools">
+    <div class="crayons" id="crayons"><div class="box-lip" id="lip"></div></div>
+  </div>
 </section>
 
 <div class="overlay hidden" id="ask">

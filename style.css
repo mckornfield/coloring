@@ -62,6 +62,23 @@ button:focus-visible{outline:4px solid var(--sun);outline-offset:3px}
 .imp-lab{font-size:28px}
 .imp-count{min-width:2.5em;text-align:center;font-weight:800;font-size:28px}
 
+/* Editor */
+.spacer{flex:1}
+.stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px 14px}
+.paper{position:relative;background:#fff;border-radius:12px;box-shadow:0 8px 0 var(--shadow);touch-action:none;overflow:hidden;isolation:isolate}
+.paper canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#lineCv{mix-blend-mode:multiply;pointer-events:none}
+.tools{display:flex;justify-content:center;padding:8px 12px 14px}
+.crayons{position:relative;display:flex;align-items:flex-end;gap:6px;height:84px;padding:0 12px;max-width:100%}
+.crayon{flex:0 1 38px;min-width:22px;height:52px;border:none;padding:0;border-radius:0 0 6px 6px;
+  background-color:var(--c);
+  background-image:linear-gradient(transparent 46%,rgba(255,255,255,.4) 46% 52%,transparent 52% 62%,rgba(255,255,255,.4) 62% 68%,transparent 68%);
+  clip-path:polygon(32% 0,68% 0,100% 26%,100% 100%,0 100%,0 26%);
+  transition:height .15s ease-out}
+.crayon.on{height:80px}
+.crayon[data-c="#FFFFFF"]{background-image:linear-gradient(transparent 46%,rgba(0,0,0,.12) 46% 52%,transparent 52% 62%,rgba(0,0,0,.12) 62% 68%,transparent 68%)}
+.box-lip{position:absolute;left:0;right:0;bottom:0;height:24px;background:var(--sun);border-radius:8px 8px 12px 12px;pointer-events:none;box-shadow:0 4px 0 var(--shadow)}
+
 /* Overlays */
 .overlay{position:fixed;inset:0;z-index:10;background:var(--desk);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
   padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 14px)}
@@ -74,5 +91,15 @@ button:focus-visible{outline:4px solid var(--sun);outline-offset:3px}
   .topbar{gap:8px;padding:6px 10px 0}
   .tool{width:44px;height:44px;border-radius:12px;font-size:22px;box-shadow:0 3px 0 var(--shadow)}
   .overlay{flex-direction:row;gap:12px}
+  .stage{padding:4px 10px}
+  .paper{box-shadow:0 5px 0 var(--shadow)}
+  #editor{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr)}
+  #editor .topbar{grid-column:1/-1}
+  .tools{align-items:flex-start;padding:6px 10px 8px 0;overflow-y:auto;min-height:0;scrollbar-width:none}
+  .crayons{display:grid;grid-template-columns:repeat(4,28px);gap:6px;height:auto;padding:5px}
+  .crayon,.crayon.on{min-width:0;width:28px;height:28px;border-radius:50%;clip-path:none;background-image:none}
+  .crayon.on{outline:3px solid var(--sun);outline-offset:1px}
+  .crayon[data-c="#FFFFFF"]{box-shadow:inset 0 0 0 2px #cfd8d6}
+  .box-lip{display:none}
 }
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
