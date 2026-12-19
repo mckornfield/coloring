@@ -89,11 +89,21 @@ test('specks are ignored', () => {
 
 test('tiny regions absorbed', () => {
   const w = 60, h = 60;
-  // 5x5 hole: one free pixel survives dilation, grows back to 25 px (< 30), must be absorbed.
-  const g = draw(w, h, [[10, 10, 40, 40], [28, 28, 5, 5, 255]]);
-  const { labels, count } = segment(g, w, h);
-  for (let y = 28; y < 33; y++) for (let x = 28; x < 33; x++) assert.equal(labels[y * w + x], 0);
+  // 3x3 hole at gap 0: a 9 px region (< 10) is noise, not a section.
+  const g = draw(w, h, [[10, 10, 40, 40], [28, 28, 3, 3, 255]]);
+  const { labels, count } = segment(g, w, h, { gap: 0 });
+  for (let y = 28; y < 31; y++) for (let x = 28; x < 31; x++) assert.equal(labels[y * w + x], 0);
   assert.equal(count, 1); // only the outside; the hole is not a region
+});
+
+test('small boxes stay colorable (zoom makes them tappable)', () => {
+  // a 5x5 interior box with 2px lines must be its own section at the default gap
+  const w = 40, h = 40;
+  const g = draw(w, h, [[10, 10, 9, 9], [12, 12, 5, 5, 255]]);
+  const { labels } = segment(g, w, h);
+  const inside = labels[14 * w + 14], outside = labels[2 * w + 2];
+  assert.ok(inside > 0, 'box interior is a region');
+  assert.notEqual(inside, outside);
 });
 
 test('paint covers anti-aliased edge', () => {

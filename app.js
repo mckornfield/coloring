@@ -163,12 +163,14 @@ async function sizeSvg(blob) {
     return new Blob([new XMLSerializer().serializeToString(root)], {type: 'image/svg+xml'});
   } catch (e) { return blob; }
 }
-async function loadSource(blobOrImage) {
+async function loadSource(blobOrImage, {upscale = false} = {}) {
   const isBlob = blobOrImage instanceof Blob;
   const img = isBlob ? await decode(blobOrImage.type === 'image/svg+xml' ? await sizeSvg(blobOrImage) : blobOrImage) : blobOrImage;
   const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
   if (!sw || !sh) throw new Error('empty image');
-  const k = Math.min(1, MAX_SIDE / Math.max(sw, sh));
+  // small web images are enlarged on import so little boxes get enough pixels to stay sections;
+  // saved sources reopen at their stored size so fill seeds keep lining up
+  const k = upscale ? MAX_SIDE / Math.max(sw, sh) : Math.min(1, MAX_SIDE / Math.max(sw, sh));
   const w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k));
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
   const c = canvas.getContext('2d');
@@ -259,7 +261,7 @@ async function importUrl(url) {
 async function importBlob(blob, fromUrl, gen) {
   const g = gen || ++impGen; impMsg('');
   try {
-    const {canvas, w, h} = await loadSource(blob);
+    const {canvas, w, h} = await loadSource(blob, {upscale: true});
     if (!impLive(g)) return;
     const gray = toGray(canvas.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, w, h).data, w, h);
     imp = {canvas, w, h, gray, seg: null};

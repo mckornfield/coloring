@@ -1,6 +1,8 @@
 // Segmentation core: line-art gray image -> fillable region labels.
 // Pure typed-array code; works in browsers (ES module) and Node.
 
+const MIN_REGION = 10; // px; smaller enclosed areas are JPEG noise
+
 export function toGray(rgba, w, h) {
   const n = w * h;
   const gray = new Uint8Array(n);
@@ -124,14 +126,15 @@ export function segment(gray, w, h, { gap = 2 } = {}) {
     if (y < h - 1 && !labels[p + w] && !line[p + w]) { labels[p + w] = l; queue[tail++] = p + w; }
   }
 
-  // 4. absorb regions < 30 px into line, renumber contiguously.
+  // 4. absorb noise regions (< MIN_REGION px) into line, renumber contiguously.
+  //    Kept small: with pinch-to-zoom, little boxes are tappable and must stay sections.
   let maxId = 0;
   for (let i = 0; i < n; i++) if (labels[i] > maxId) maxId = labels[i];
   const area = new Int32Array(maxId + 1);
   for (let i = 0; i < n; i++) area[labels[i]]++;
   const remap = new Int32Array(maxId + 1);
   let count = 0;
-  for (let id = 1; id <= maxId; id++) if (area[id] >= 30) remap[id] = ++count;
+  for (let id = 1; id <= maxId; id++) if (area[id] >= MIN_REGION) remap[id] = ++count;
   for (let i = 0; i < n; i++) labels[i] = remap[labels[i]];
 
   // 5. paint: line pixels within 2 px (4-step BFS) of a region take its id, nearest wins.
