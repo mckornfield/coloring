@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toGray, otsu, segment } from '../segment.js';
+import { toGray, otsu, segment, regionAt, setFill, resolveFills } from '../segment.js';
 
 // White gray buffer with filled rects [x, y, w, h, value=0].
 function draw(w, h, rects) {
@@ -115,4 +115,63 @@ test('ids are contiguous 1..count', () => {
   const seen = new Set(labels);
   for (let i = 1; i <= count; i++) assert.ok(seen.has(i));
   assert.equal(Math.max(...paint), count);
+});
+
+// ---- Task 2: hit-testing and fills ----
+test('regionAt on line snaps to nearest region', () => {
+  const g = draw(40, 20, [[19, 0, 2, 20]]);
+  const { labels } = segment(g, 40, 20);
+  const left = regionAt(labels, 40, 20, 5, 10);
+  const right = regionAt(labels, 40, 20, 35, 10);
+  assert.ok(left > 0 && right > 0 && left !== right);
+  assert.equal(regionAt(labels, 40, 20, 19, 10), left);
+  assert.equal(regionAt(labels, 40, 20, 20, 10), right);
+});
+
+test('regionAt far inside thick line returns 0', () => {
+  const g = draw(60, 60, [[20, 0, 20, 60]]);
+  const { labels } = segment(g, 60, 60);
+  assert.equal(regionAt(labels, 60, 60, 30, 30), 0);
+});
+
+test('setFill on line far from regions is a no-op', () => {
+  const g = draw(60, 60, [[20, 0, 20, 60]]);
+  const { labels } = segment(g, 60, 60);
+  const fills = [];
+  assert.equal(setFill(fills, labels, 60, 30, 30, '#f00'), fills);
+});
+
+test('setFill replaces existing fill in same region', () => {
+  const g = draw(40, 20, [[19, 0, 2, 20]]);
+  const { labels } = segment(g, 40, 20);
+  let f = setFill([], labels, 40, 3, 3, '#f00');
+  f = setFill(f, labels, 40, 8, 12, '#0f0');
+  assert.equal(f.length, 1);
+  assert.equal(f[0].color, '#0f0');
+  const f2 = setFill(f, labels, 40, 30, 5, '#00f');
+  assert.equal(f2.length, 2);
+  assert.notEqual(f2, f);
+});
+
+test('setFill stores snapped seed inside region', () => {
+  const g = draw(40, 20, [[19, 0, 2, 20]]);
+  const { labels } = segment(g, 40, 20);
+  const f = setFill([], labels, 40, 19, 10, '#f00');
+  assert.equal(f.length, 1);
+  assert.notEqual(labels[f[0].y * 40 + f[0].x], 0);
+});
+
+test('resolveFills later wins when seeds merge', () => {
+  const g = draw(40, 20, []);
+  const { labels } = segment(g, 40, 20);
+  const m = resolveFills([{ x: 1, y: 1, color: 'a' }, { x: 30, y: 10, color: 'b' }], labels, 40, 20);
+  assert.equal(m.size, 1);
+  assert.equal([...m.values()][0], 'b');
+});
+
+test('resolveFills skips seeds on lines', () => {
+  const g = draw(40, 20, [[19, 0, 2, 20]]);
+  const { labels } = segment(g, 40, 20);
+  const m = resolveFills([{ x: 19, y: 10, color: 'a' }], labels, 40, 20);
+  assert.equal(m.size, 0);
 });

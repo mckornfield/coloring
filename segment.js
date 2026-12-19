@@ -151,3 +151,50 @@ export function segment(gray, w, h, { gap = 2 } = {}) {
 
   return { labels, paint, count, threshold };
 }
+
+const clampInt = (v, max) => Math.min(max - 1, Math.max(0, Math.floor(v)));
+
+// Resolve a tap to {id, x, y}: the region id and a pixel inside it (snapped
+// to the nearest region pixel within `radius` if the tap lands on a line).
+export function resolveSeed(labels, w, h, x, y, radius = 6) {
+  const cx = clampInt(x, w);
+  const cy = clampInt(y, h);
+  const l0 = labels[cy * w + cx];
+  if (l0) return { id: l0, x: cx, y: cy };
+  for (let r = 1; r <= radius; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      const yy = cy + dy;
+      if (yy < 0 || yy >= h) continue;
+      const edge = Math.abs(dy) === r;
+      for (let dx = -r; dx <= r; dx += edge ? 1 : 2 * r) {
+        const xx = cx + dx;
+        if (xx < 0 || xx >= w) continue;
+        const l = labels[yy * w + xx];
+        if (l) return { id: l, x: xx, y: yy };
+      }
+    }
+  }
+  return { id: 0, x: cx, y: cy };
+}
+
+export function regionAt(labels, w, h, x, y, radius = 6) {
+  return resolveSeed(labels, w, h, x, y, radius).id;
+}
+
+export function setFill(fills, labels, w, x, y, color) {
+  const h = labels.length / w;
+  const seed = resolveSeed(labels, w, h, x, y);
+  if (!seed.id) return fills;
+  const kept = fills.filter((f) => labels[f.y * w + f.x] !== seed.id);
+  kept.push({ x: seed.x, y: seed.y, color });
+  return kept;
+}
+
+export function resolveFills(fills, labels, w, h) {
+  const map = new Map();
+  for (const f of fills) {
+    const id = labels[clampInt(f.y, h) * w + clampInt(f.x, w)];
+    if (id) map.set(id, f.color);
+  }
+  return map;
+}
