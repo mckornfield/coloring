@@ -46,13 +46,22 @@ button:focus-visible{outline:4px solid var(--sun);outline-offset:3px}
 .body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px 14px}
 
 /* Import */
-.import-body{flex-direction:column;align-items:stretch;justify-content:center}
-.imp-pick{display:flex;flex-direction:column;align-items:center;gap:18px;width:min(520px,100%);margin:0 auto}
+.import-body{flex-direction:column;align-items:stretch;justify-content:flex-start;overflow-y:auto}
+.imp-pick{display:flex;flex-direction:column;align-items:center;gap:18px;width:min(520px,100%);margin:auto;padding:8px 0 16px}
 .big{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:96px;border:none;border-radius:22px;background:var(--sun);color:var(--sun-ink);font-size:34px;font-weight:800;box-shadow:0 6px 0 var(--shadow)}
 .big.alt{background:var(--chip);color:var(--text);min-height:72px;font-size:26px;cursor:pointer}
 .big:active{transform:translateY(4px);box-shadow:0 2px 0 var(--shadow)}
 .url-row{display:flex;gap:10px;width:100%}
 .url-row input{flex:1;min-width:0;height:58px;border:none;border-radius:16px;padding:0 16px;font:inherit;font-size:20px;color:var(--ink);background:var(--paper);-webkit-user-select:text;user-select:text}
+.search-row .tool{height:58px}
+.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:12px;width:100%}
+.result{aspect-ratio:1;padding:6px;border:none;border-radius:16px;background:#fff;box-shadow:0 4px 0 var(--shadow);overflow:hidden;display:grid;place-items:center}
+.result img{max-width:100%;max-height:100%;object-fit:contain;pointer-events:none}
+.result:active{transform:translateY(3px);box-shadow:0 1px 0 var(--shadow)}
+.result.meh{opacity:.45}
+.result.busy{animation:pulse .8s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.3}}
+.imp-msg:empty{display:none}
 .imp-msg{margin:0;min-height:1.3em;text-align:center;font-size:20px;font-weight:600}
 .imp-prev{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
 .imp-prev.hidden{display:none}

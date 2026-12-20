@@ -1,5 +1,6 @@
 import {toGray, segment, lineLevels, regionAt, setFill, resolveFills} from './segment.js';
 import {clampView, zoomAt} from './zoom.js';
+import {searchImages, lineArtScore} from './search.js';
 
 const $ = id => document.getElementById(id);
 const SCREENS = ['gallery', 'import', 'editor'];
@@ -198,6 +199,12 @@ function buildImport() {
   b.className = 'body import-body';
   b.innerHTML = `
     <div class="imp-pick" id="impPick">
+      <form class="url-row search-row" id="searchForm" role="search">
+        <input type="search" id="searchIn" placeholder="Find a picture: cat, truck…" aria-label="Find a picture" autocomplete="off" enterkeyhint="search">
+        <button class="tool on" id="searchGo" aria-label="Search">🔍</button>
+      </form>
+      <p class="imp-msg" id="searchMsg" role="status"></p>
+      <div class="results hidden" id="results"></div>
       <button class="big" id="pasteBtn" aria-label="Paste a picture">📋 Paste a picture</button>
       <label class="big alt" id="fileLbl">🖼️ Choose a file<input type="file" id="fileIn" accept="image/*" hidden></label>
       <form class="url-row" id="urlForm">
@@ -218,6 +225,8 @@ function buildImport() {
     </div>`;
   lbl($('pasteBtn'), 'Paste a picture'); lbl($('fileLbl'), 'Choose a file'); lbl($('urlIn'), 'Picture link');
   lbl($('urlGo'), 'Go'); lbl($('gap'), 'Close gaps'); lbl($('impCancel'), 'Cancel'); lbl($('impStart'), 'Start coloring');
+  lbl($('searchIn'), 'Find a picture'); lbl($('searchGo'), 'Search');
+  $('searchForm').onsubmit = e => { e.preventDefault(); runSearch($('searchIn').value); };
   $('pasteBtn').onclick = pasteFromClipboard;
   $('fileIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importBlob(f); };
   $('urlForm').onsubmit = e => { e.preventDefault(); importUrl($('urlIn').value.trim()); };
@@ -225,7 +234,7 @@ function buildImport() {
   $('impCancel').onclick = () => resetImport();
   $('impStart').onclick = startColoring;
 }
-function openImport() { impGen++; clearTimeout(impTimer); imp = null; buildImport(); show('import'); }
+function openImport() { impGen++; searchGen++; clearTimeout(impTimer); imp = null; buildImport(); show('import'); }
 function impMsg(t) { $('impMsg').textContent = t || ''; }
 function resetImport() { impGen++; clearTimeout(impTimer); imp = null; $('impPrev').classList.add('hidden'); $('impPick').classList.remove('hidden'); impMsg(''); }
 
@@ -246,18 +255,71 @@ document.addEventListener('paste', e => {
     || [...(e.clipboardData ? e.clipboardData.items : [])].filter(i => i.type.startsWith('image/')).map(i => i.getAsFile()).find(Boolean);
   if (f) { e.preventDefault(); importBlob(f); }
 });
-async function importUrl(url) {
+async function fetchImage(url) {
+  const r = await fetch(url, {mode: 'cors'});
+  if (!r.ok) throw new Error('http ' + r.status);
+  const blob = await r.blob();
+  if (/^text\/html|^application\/(xhtml|json)/.test(blob.type)) throw new Error('not an image'); // anything else: try to decode
+  return blob;
+}
+// alt: a smaller copy to fall back on (search results)
+async function importUrl(url, alt) {
   if (!url) return;
   const g = ++impGen; impMsg('');
-  try {
-    const r = await fetch(url, {mode: 'cors'});
-    if (!r.ok) throw new Error('http ' + r.status);
-    const blob = await r.blob();
-    if (/^text\/html|^application\/(xhtml|json)/.test(blob.type)) throw new Error('not an image'); // anything else: try to decode
+  for (const u of [url, alt]) {
+    if (!u) continue;
+    let blob;
+    try { blob = await fetchImage(u); } catch (e) { continue; }
     if (!impLive(g)) return;
-    await importBlob(blob, true, g);
-  } catch (e) { if (impLive(g)) impMsg(FAIL_MSG); }
+    return importBlob(blob, true, g);
+  }
+  if (impLive(g)) impMsg(FAIL_MSG);
 }
+
+/* picture search */
+const SEARCH_WAIT = 6000, MEH = 0.6; // ms to wait for thumbnails; below MEH looks like a photo, not line art
+let searchGen = 0;
+const searchLive = g => g === searchGen && !$('import').classList.contains('hidden');
+function searchMsg(t) { $('searchMsg').textContent = t || ''; }
+function scoreImg(img) {
+  try {
+    const k = 64 / Math.max(img.naturalWidth, img.naturalHeight, 1), w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', {willReadFrequently: true}); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+    return lineArtScore(x.getImageData(0, 0, w, h).data);
+  } catch (e) { return MEH; } // unreadable (no CORS): keep it, unranked
+}
+function loadThumb(r) {
+  return new Promise(res => {
+    const img = new Image(); img.crossOrigin = 'anonymous'; img.alt = r.title;
+    img.onload = () => res({r, img, score: scoreImg(img)});
+    img.onerror = () => { if (img.src !== r.full) img.src = r.full; else res(null); }; // no thumbnail (e.g. tiny original): try the picture itself
+    img.src = r.thumb;
+  });
+}
+async function runSearch(term) {
+  term = term.trim(); if (!term) return;
+  const g = ++searchGen, box = $('results');
+  box.textContent = ''; box.classList.add('hidden'); searchMsg('Looking…'); $('searchIn').blur();
+  let list;
+  try { list = await searchImages(term); } catch (e) { if (searchLive(g)) searchMsg("Can't search right now. Check the internet."); return; }
+  if (!searchLive(g)) return;
+  const done = []; // thumbnails that arrive after the wait are dropped
+  const all = list.map((r, i) => loadThumb(r).then(v => { done[i] = v; }));
+  await Promise.race([Promise.all(all), new Promise(res => setTimeout(res, SEARCH_WAIT))]);
+  if (!searchLive(g)) return;
+  const shown = done.filter(Boolean).sort((a, b) => (b.score >= MEH) - (a.score >= MEH)); // line art first; stable sort keeps search relevance within each tier
+  if (!shown.length) return searchMsg('No pictures found. Try another word.');
+  searchMsg('');
+  for (const {r, img, score} of shown) {
+    const b = document.createElement('button'); b.className = 'result' + (score < MEH ? ' meh' : '');
+    lbl(b, r.title || 'Picture'); b.append(img);
+    b.onclick = async () => { b.classList.add('busy'); try { await importUrl(r.full, r.thumb); } finally { b.classList.remove('busy'); } };
+    box.append(b);
+  }
+  box.classList.remove('hidden');
+}
+
 async function importBlob(blob, fromUrl, gen) {
   const g = gen || ++impGen; impMsg('');
   try {

@@ -1,0 +1,38 @@
+{
+ "result_count": 240,
+ "results": [
+  {
+   "id": "3e8e9157-03a1-4b15-85cd-49dc465a49ec",
+   "title": "Spooky the Space Cat Coloring Page",
+   "creator": "calligui",
+   "license": "by",
+   "url": "https://live.staticflickr.com/7450/9787355232_68b6fcab57_b.jpg",
+   "thumbnail": "https://api.openverse.org/v1/images/3e8e9157-03a1-4b15-85cd-49dc465a49ec/thumb/",
+   "source": "flickr",
+   "width": 765,
+   "height": 990
+  },
+  {
+   "id": "92cc4bba-30a2-4daa-b633-9d6838a57ddd",
+   "title": "Tyler and the Ghost Cat coloring page by Zach from Wisconsin",
+   "creator": "rainbowrumpus",
+   "license": "by-nc-nd",
+   "url": "https://live.staticflickr.com/8202/8242195006_b306ba799c_b.jpg",
+   "thumbnail": "https://api.openverse.org/v1/images/92cc4bba-30a2-4daa-b633-9d6838a57ddd/thumb/",
+   "source": "flickr",
+   "width": 791,
+   "height": 1024
+  },
+  {
+   "id": "de0526fa-a047-423c-a61c-fc3f17dfc666",
+   "title": "Cat Coloring Pages",
+   "creator": "Peaksel",
+   "license": "by-sa",
+   "url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Cat_Coloring_Pages.jpg",
+   "thumbnail": "https://api.openverse.org/v1/images/de0526fa-a047-423c-a61c-fc3f17dfc666/thumb/",
+   "source": "wikimedia",
+   "width": 2480,
+   "height": 3508
+  }
+ ]
+}

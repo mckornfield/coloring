@@ -1,0 +1,131 @@
+{
+    "batchcomplete": "",
+    "continue": {
+        "gsroffset": 3,
+        "continue": "gsroffset||"
+    },
+    "query": {
+        "pages": {
+            "64888960": {
+                "pageid": 64888960,
+                "ns": 6,
+                "title": "File:10 Allegrezza, Coloring Book BCT, 2017.jpg",
+                "index": 3,
+                "imagerepository": "local",
+                "imageinfo": [
+                    {
+                        "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/10_Allegrezza%2C_Coloring_Book_BCT%2C_2017.jpg/1280px-10_Allegrezza%2C_Coloring_Book_BCT%2C_2017.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+                        "thumbwidth": 1280,
+                        "thumbheight": 987,
+                        "responsiveUrls": {
+                            "2": "https://upload.wikimedia.org/wikipedia/commons/4/49/10_Allegrezza%2C_Coloring_Book_BCT%2C_2017.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+                        },
+                        "thumbattribs": {
+                            "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/10_Allegrezza%2C_Coloring_Book_BCT%2C_2017.jpg/1280px-10_Allegrezza%2C_Coloring_Book_BCT%2C_2017.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+                            "decoding": "async",
+                            "loading": "lazy",
+                            "width": 1280,
+                            "height": 987,
+                            "srcset": "https://upload.wikimedia.org/wikipedia/commons/4/49/10_Allegrezza%2C_Coloring_Book_BCT%2C_2017.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled 2x"
+                        },
+                        "url": "https://upload.wikimedia.org/wikipedia/commons/4/49/10_Allegrezza%2C_Coloring_Book_BCT%2C_2017.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+                        "descriptionurl": "https://commons.wikimedia.org/wiki/File:10_Allegrezza,_Coloring_Book_BCT,_2017.jpg",
+                        "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/64888960",
+                        "extmetadata": {
+                            "Artist": {
+                                "value": "<bdi><a href=\"https://en.wikipedia.org/wiki/en:Hartmann_Schedel\" class=\"extiw\" title=\"w:en:Hartmann Schedel\"><span title=\"German historian, cartographer, physician and humanist (1440\u20131514)\">Hartmann Schedel</span></a></bdi>",
+                                "source": "commons-desc-page"
+                            },
+                            "LicenseShortName": {
+                                "value": "Public domain",
+                                "source": "commons-desc-page",
+                                "hidden": ""
+                            }
+                        },
+                        "mime": "image/jpeg"
+                    }
+                ]
+            },
+            "48361110": {
+                "pageid": 48361110,
+                "ns": 6,
+                "title": "File:Cat Coloring Pages.jpg",
+                "index": 1,
+                "imagerepository": "local",
+                "imageinfo": [
+                    {
+                        "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Cat_Coloring_Pages.jpg/1280px-Cat_Coloring_Pages.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+                        "thumbwidth": 1280,
+                        "thumbheight": 1811,
+                        "responsiveUrls": {
+                            "2": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Cat_Coloring_Pages.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+                        },
+                        "thumbattribs": {
+                            "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Cat_Coloring_Pages.jpg/1280px-Cat_Coloring_Pages.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+                            "decoding": "async",
+                            "loading": "lazy",
+                            "width": 1280,
+                            "height": 1811,
+                            "srcset": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Cat_Coloring_Pages.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled 2x"
+                        },
+                        "url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Cat_Coloring_Pages.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+                        "descriptionurl": "https://commons.wikimedia.org/wiki/File:Cat_Coloring_Pages.jpg",
+                        "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/48361110",
+                        "extmetadata": {
+                            "Artist": {
+                                "value": "<a href=\"//commons.wikimedia.org/w/index.php?title=User:Peaksel&amp;action=edit&amp;redlink=1\" class=\"new\" title=\"User:Peaksel (page does not exist)\">Peaksel</a>",
+                                "source": "commons-desc-page"
+                            },
+                            "LicenseShortName": {
+                                "value": "CC BY-SA 4.0",
+                                "source": "commons-desc-page",
+                                "hidden": ""
+                            }
+                        },
+                        "mime": "image/jpeg"
+                    }
+                ]
+            },
+            "105456772": {
+                "pageid": 105456772,
+                "ns": 6,
+                "title": "File:Suffrage Cat Coloring Sheet (1a9a48cb-8b4a-4b45-9f1a-db0eb2aa3b48).png",
+                "index": 2,
+                "imagerepository": "local",
+                "imageinfo": [
+                    {
+                        "thumburl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Suffrage_Cat_Coloring_Sheet_%281a9a48cb-8b4a-4b45-9f1a-db0eb2aa3b48%29.png/1280px-Suffrage_Cat_Coloring_Sheet_%281a9a48cb-8b4a-4b45-9f1a-db0eb2aa3b48%29.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+                        "thumbwidth": 1280,
+                        "thumbheight": 1656,
+                        "responsiveUrls": {
+                            "2": "https://upload.wikimedia.org/wikipedia/commons/d/d2/Suffrage_Cat_Coloring_Sheet_%281a9a48cb-8b4a-4b45-9f1a-db0eb2aa3b48%29.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled"
+                        },
+                        "thumbattribs": {
+                            "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Suffrage_Cat_Coloring_Sheet_%281a9a48cb-8b4a-4b45-9f1a-db0eb2aa3b48%29.png/1280px-Suffrage_Cat_Coloring_Sheet_%281a9a48cb-8b4a-4b45-9f1a-db0eb2aa3b48%29.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+                            "decoding": "async",
+                            "loading": "lazy",
+                            "width": 1280,
+                            "height": 1656,
+                            "srcset": "https://upload.wikimedia.org/wikipedia/commons/d/d2/Suffrage_Cat_Coloring_Sheet_%281a9a48cb-8b4a-4b45-9f1a-db0eb2aa3b48%29.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled 2x"
+                        },
+                        "url": "https://upload.wikimedia.org/wikipedia/commons/d/d2/Suffrage_Cat_Coloring_Sheet_%281a9a48cb-8b4a-4b45-9f1a-db0eb2aa3b48%29.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+                        "descriptionurl": "https://commons.wikimedia.org/wiki/File:Suffrage_Cat_Coloring_Sheet_(1a9a48cb-8b4a-4b45-9f1a-db0eb2aa3b48).png",
+                        "descriptionshorturl": "https://commons.wikimedia.org/wiki/Special:Redirect/page/105456772",
+                        "extmetadata": {
+                            "Artist": {
+                                "value": "NPS",
+                                "source": "commons-desc-page"
+                            },
+                            "LicenseShortName": {
+                                "value": "Public domain",
+                                "source": "commons-desc-page",
+                                "hidden": ""
+                            }
+                        },
+                        "mime": "image/png"
+                    }
+                ]
+            }
+        }
+    }
+}
