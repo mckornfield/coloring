@@ -36,5 +36,9 @@ Finding a picture now means leaving the app, searching Google, copying, and comi
   - Results are cleared by a new search or by leaving the screen. Generation tokens guard against races, the same pattern as `impGen`.
 - **Tests:** `lineArtScore` and the response-to-result mappers for both APIs, run against recorded JSON fixtures. No network in tests.
 
+## Revision (2026-12-20)
+- Commons requires every word to match: "truck coloring page" found 1 file. Commons is now searched twice, `<term> coloring` and `<term> "line art"`, and the results are merged.
+- Openverse's thumbnail endpoint counts against its anonymous rate limit, and a day of testing locked out the home network. Thumbnails now come from the original host (Flickr `_n` size, otherwise the picture itself), so a search costs one Openverse request.
+
 ## Left to the builder
 Grid sizing on phone and iPad, and exact score thresholds, tuned on real results.

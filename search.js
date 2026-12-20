@@ -1,28 +1,37 @@
 // Picture search over free-to-use image services that allow cross-origin downloads (CORS),
 // so a picked result always loads. No keys, no server. Pure helpers are unit-tested.
 
-const SUFFIX = ' coloring page';
-
 export function openverseUrl(term) {
   const u = new URL('https://api.openverse.org/v1/images/');
-  u.search = new URLSearchParams({q: term + SUFFIX, mature: 'false', page_size: '20'});
+  u.search = new URLSearchParams({q: term + ' coloring page', mature: 'false', page_size: '20'});
   return u.href;
 }
 
-export function commonsUrl(term) {
+// Commons requires every word to match, so "truck coloring page" finds almost nothing;
+// search a few short wordings instead and merge them.
+export const COMMONS_WORDS = ['coloring', '"line art"'];
+export function commonsUrl(term, words = COMMONS_WORDS[0]) {
   const u = new URL('https://commons.wikimedia.org/w/api.php');
   u.search = new URLSearchParams({
     action: 'query', format: 'json', origin: '*', generator: 'search', gsrnamespace: '6',
-    gsrsearch: term + SUFFIX + ' filetype:bitmap', gsrlimit: '20', prop: 'imageinfo',
+    gsrsearch: `${term} ${words} filetype:bitmap`, gsrlimit: '20', prop: 'imageinfo',
     iiprop: 'url|mime|extmetadata', iiextmetadatafilter: 'Artist|LicenseShortName', iiurlwidth: '1280',
   });
   return u.href;
 }
 
+// Openverse's own thumbnail endpoint counts against its small anonymous rate limit
+// (about 20 thumbnails per search locked a home network out for hours), so load
+// thumbnails from the original host: Flickr's 320px size, or the picture itself.
+function openverseThumb(url) {
+  const m = /^(https:\/\/live\.staticflickr\.com\/\d+\/\d+_[0-9a-f]+)(_[a-np-z])?\.jpg$/.exec(url); // not _o: originals use another secret
+  return m ? m[1] + '_n.jpg' : url;
+}
+
 export function fromOpenverse(json) {
   return (json && Array.isArray(json.results) ? json.results : [])
-    .filter(r => r && r.url && r.thumbnail)
-    .map(r => ({thumb: r.thumbnail, full: r.url, title: r.title || '', creator: r.creator || '', license: r.license || '', source: 'openverse'}));
+    .filter(r => r && r.url)
+    .map(r => ({thumb: openverseThumb(r.url), full: r.url, title: r.title || '', creator: r.creator || '', license: r.license || '', source: 'openverse'}));
 }
 
 // 330px is one of Wikimedia's standard thumbnail widths. Small originals have no thumburl of their own,
@@ -54,10 +63,10 @@ export function fromCommons(json) {
     });
 }
 
-export function mergeResults(a, b) {
+export function mergeResults(...lists) {
   const out = [], seen = new Set();
-  for (let i = 0; i < Math.max(a.length, b.length); i++)
-    for (const r of [a[i], b[i]]) if (r && !seen.has(r.full)) { seen.add(r.full); out.push(r); }
+  for (let i = 0; i < Math.max(0, ...lists.map(l => l.length)); i++)
+    for (const l of lists) { const r = l[i]; if (r && !seen.has(r.full)) { seen.add(r.full); out.push(r); } }
   return out;
 }
 
@@ -83,10 +92,11 @@ async function getJson(fetchFn, url) {
 
 // Resolves to merged results; rejects only if every source failed.
 export async function searchImages(term, fetchFn = (u) => fetch(u)) {
-  const [ov, wc] = await Promise.allSettled([
+  const all = await Promise.allSettled([
     getJson(fetchFn, openverseUrl(term)).then(fromOpenverse),
-    getJson(fetchFn, commonsUrl(term)).then(fromCommons),
+    ...COMMONS_WORDS.map(w => getJson(fetchFn, commonsUrl(term, w)).then(fromCommons)),
   ]);
-  if (ov.status === 'rejected' && wc.status === 'rejected') throw ov.reason;
-  return mergeResults(ov.status === 'fulfilled' ? ov.value : [], wc.status === 'fulfilled' ? wc.value : []);
+  const ok = all.filter(x => x.status === 'fulfilled');
+  if (!ok.length) throw all[0].reason;
+  return mergeResults(...ok.map(x => x.value));
 }
